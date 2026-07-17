@@ -1,0 +1,131 @@
+import { userModel } from "../model/userModel.js"
+import bcrypt from "bcrypt"
+import { generateAccessToken, generateRefreshToken } from "../utils/generateToken.js"
+import { sessionModel } from "../model/session.model.js"
+import crypto from "crypto"
+import { hashToken } from "../utils/hashToken.js"
+
+
+
+export const register = async (req,res)=>{
+    const {firstName, lastName, email ,password } = req.body
+
+    if (!firstName || !lastName || !password || !email) {
+      return res.status(400).json({ message: "All fields are required" });
+    }
+
+    
+    try{
+        const normalizedEmail = email.trim().toLowerCase();
+        const existingUser = await userModel.findOne({
+          email: normalizedEmail,
+        });
+
+        if (existingUser) {
+          return res.status(409).json({ message: "Email already registered" });
+        }
+
+        const passwordHash = await bcrypt.hash(
+          password,
+          Number(process.env.BCRYPT_SALT),
+        );
+        const user = new userModel({
+          firstName,
+          lastName,
+          email: normalizedEmail,
+          passwordHash,
+        });
+
+        await user.save()
+        const accessToken = generateAccessToken({userID: user._id})
+        const refreshToken = generateRefreshToken({ userID: user._id });
+        const refreshTokenHash = hashToken(refreshToken)
+
+        await sessionModel.create({
+            userID: user._id,
+            refreshTokenHash,
+            userAgent: req.get("user-agent"),
+            ipAddress: req.ip,
+        })
+        res.cookie("refreshToken", refreshToken, {
+          maxAge: 7 * 24 * 60 * 60 * 1000,
+          httpOnly: true,
+          sameSite:'strict',
+          secure: process.env.NODE_ENV==='production'
+        });
+
+        return res.status(201).json({
+            status:"true",
+            message:"User successfully created",
+            User:{
+                firstName,
+                lastName,
+                email
+            },
+            accessToken
+
+        })
+    }catch(error){
+        console.log(error.message);
+        return res.status(400).json({message:"Internal Server Error"})
+        
+    }
+
+
+}
+
+
+export const login = async (req,res)=>{
+    const {email,password} = req.body
+    if(!email||!password){
+        return res.status(400).json({message:"All fields are required"})
+    }
+
+    try{
+    const normalizedEmail = email.trim().toLowerCase()
+    const user = await userModel.findOne({email:normalizedEmail})
+
+    if(!user){
+        return res.status(404).json({message:"Invalid Credentials"})
+    }
+
+    if(!await bcrypt.compare(password, user.passwordHash)){
+        return res.status(401).json({ message: "Invalid Credentials" });
+    }
+        const accessToken = generateAccessToken({userID: user._id})
+        const refreshToken = generateRefreshToken({ userID: user._id });
+        const refreshTokenHash = hashToken(refreshToken)
+
+        await sessionModel.create({
+            userID: user._id,
+            refreshTokenHash,
+            userAgent: req.get("user-agent"),
+            ipAddress: req.ip,
+        })
+        res.cookie("refreshToken", refreshToken, {
+          maxAge: 7 * 24 * 60 * 60 * 1000,
+          httpOnly: true,
+          sameSite:'strict',
+          secure: process.env.NODE_ENV==='production'
+        });
+
+        return res.status(200).json({
+            status:"true",
+            message:"User login Successfully",
+            User:{
+                firstName:user.firstName,
+                lastName:user.lastName,
+                email
+            },
+            accessToken
+        })
+    }catch(error){
+        console.log(error.message)
+        return res.status(500).json("Server Error")
+    }
+    
+
+     
+   
+}
+
