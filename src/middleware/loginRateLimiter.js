@@ -1,8 +1,6 @@
 import { redis } from "../config/redis.config.js"
 export const loginRateLimiter = async(req,res,next)=>{
-    if (process.env.REDIS_ENABLED !== "true") {
-        return next();
-    }
+
     try{
         const ip = req.ip
         const key = `rate_limit:login:${ip}`
