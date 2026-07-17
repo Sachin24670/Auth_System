@@ -129,3 +129,30 @@ export const login = async (req,res)=>{
    
 }
 
+export const logout = async(req,res)=>{
+    try{
+        const refreshToken = req.cookies?.refreshToken
+        if(!refreshToken){
+            return res.stauts(401).json({message:"No Access Token Found"})
+        }
+
+        const refreshTokenHash = hashToken(refreshToken)
+        await sessionModel.findOneAndUpdate(
+            {refreshTokenHash,
+            revoke:false},
+            {revoke:true})
+
+            res.clearCookie("refreshToken",{
+                httpOnly:true,
+                sameSite:'strict',
+                secure: process.env.NODE_ENV!=='production'
+            })
+
+            return res.status(200).json({message:"logout Successful"})
+
+    }catch(error){
+        console.log(error.message)
+        return res.status(500).json({message:"Internal Server Error"})
+    }
+}
+
