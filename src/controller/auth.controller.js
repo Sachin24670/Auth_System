@@ -180,11 +180,19 @@ export const refreshToken = async (req, res) => {
 
     const accessToken = generateAccessToken({ userID: decoded.userID });
     const newRefreshToken = generateRefreshToken({ userID: decoded.userID });
+
     res.cookie("refreshToken", newRefreshToken, {
       httpOnly: true,
       secure: true,
       sameSite: "strict",
       maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    await sessionModel.create({
+      userID: user._id,
+      refreshTokenHash,
+      userAgent: req.get("user-agent"),
+      ipAddress: req.ip,
     });
 
     res
@@ -266,12 +274,10 @@ export const forgetPassword = async (req, res) => {
 
     //TODO: sending mail code
 
-    return res.status(200).json(
-      {
-        status: "success",
-        message: "Password reset link sent to email"
-      }
-    )
+    return res.status(200).json({
+      status: "success",
+      message: "Password reset link sent to email",
+    });
   } catch (err) {
     console.log(err);
     return res.status(500).json({ message: "Internal Server Error" });
