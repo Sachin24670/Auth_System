@@ -174,6 +174,13 @@ export const refreshToken = async (req, res) => {
     }
 
     const accessToken = generateAccessToken({ userID: decoded.userID });
+    const newRefreshToken = generateRefreshToken({ userID: decoded.userID });
+    res.cookie(refreshToken, newRefreshToken, {
+      httpOnly: true,
+      secure: true,
+      sameSite: "strict",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
 
     res
       .status(200)
