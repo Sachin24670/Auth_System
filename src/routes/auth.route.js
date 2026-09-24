@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+    changePassword,
   login,
   logout,
   refreshToken,
@@ -14,5 +15,6 @@ authRouter.post("/register", register);
 authRouter.post("/login", loginRateLimiter, login);
 authRouter.post("/logout", verifyAccessToken, logout);
 authRouter.get("/refresh-token", refreshToken);
+authRouter.post("/change-password", verifyAccessToken, changePassword);
 
 export default authRouter;

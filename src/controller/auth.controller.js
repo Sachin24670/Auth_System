@@ -190,3 +190,43 @@ export const refreshToken = async (req, res) => {
     return res.status(500).json({ message: "Internal Server Error" });
   }
 };
+
+export const changePassword = async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ message: "All fields are required" })
+    }
+
+    const userID = req.user.userID;
+    const user = await userModel.findById(userID)
+    if (!user) {
+      return res.status(401).json({ message: "User not found" })
+    }
+
+    const isPasswordValid = await bcrypt.compare(currentPassword, user.hashPassword)
+    if (!isPasswordValid) {
+      return res.status(401).json({ message: "Current password is incorrect" })
+    }
+    const newPasswordHash = await bcrypt.hash(Password, Number(process.env.BCRYPT_SALT))
+
+    user.passwordHash = newPasswordHash
+    user.passwordChangedAt = Date.now()
+    await user.save()
+
+    await sessionModel.updateMany({ userID, revoke: false }, { revoke: true })
+
+    res.clearCookie("refreshToken", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict'
+    })
+
+
+    return res.status(200).json({ status: "Success", message: "Password Changed Successfully" })
+  } catch (err) {
+    console.error({ message: `${err}` })
+    return res.status(500).json({ message: "Internal Server Error" })
+  }
+
+}
