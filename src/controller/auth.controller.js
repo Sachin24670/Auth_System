@@ -133,7 +133,7 @@ export const logout = async(req,res)=>{
     try{
         const refreshToken = req.cookies?.refreshToken
         if(!refreshToken){
-            return res.stauts(401).json({message:"No Access Token Found"})
+            return res.status(401).json({message:"No Access Token Found"})
         }
 
         const refreshTokenHash = hashToken(refreshToken)
@@ -145,7 +145,7 @@ export const logout = async(req,res)=>{
             res.clearCookie("refreshToken",{
                 httpOnly:true,
                 sameSite:'strict',
-                secure: process.env.NODE_ENV!=='production'
+                secure: process.env.NODE_ENV==='production'
             })
 
             return res.status(200).json({message:"logout Successful"})
