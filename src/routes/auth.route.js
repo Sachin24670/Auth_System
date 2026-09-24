@@ -16,5 +16,6 @@ authRouter.post("/login", loginRateLimiter, login);
 authRouter.post("/logout", verifyAccessToken, logout);
 authRouter.get("/refresh-token", refreshToken);
 authRouter.post("/change-password", verifyAccessToken, changePassword);
+authRouter.post("/forget-password")
 
 export default authRouter;

@@ -8,6 +8,11 @@ import { sessionModel } from "../model/session.model.js";
 import crypto from "crypto";
 import { hashToken } from "../utils/hashToken.js";
 import jwt from "jsonwebtoken";
+import {
+  createResetToken,
+  createResetTokenHash,
+} from "../utils/generateResetHash.js";
+import resetTokenModel from "../model/resetToken.model.js";
 
 export const register = async (req, res) => {
   const { firstName, lastName, email, password } = req.body;
@@ -175,7 +180,7 @@ export const refreshToken = async (req, res) => {
 
     const accessToken = generateAccessToken({ userID: decoded.userID });
     const newRefreshToken = generateRefreshToken({ userID: decoded.userID });
-    res.cookie(refreshToken, newRefreshToken, {
+    res.cookie("refreshToken", newRefreshToken, {
       httpOnly: true,
       secure: true,
       sameSite: "strict",
@@ -193,40 +198,82 @@ export const refreshToken = async (req, res) => {
 
 export const changePassword = async (req, res) => {
   try {
-    const { currentPassword, newPassword } = req.body
+    const { currentPassword, newPassword } = req.body;
     if (!currentPassword || !newPassword) {
-      return res.status(400).json({ message: "All fields are required" })
+      return res.status(400).json({ message: "All fields are required" });
     }
 
     const userID = req.user.userID;
-    const user = await userModel.findById(userID)
+    const user = await userModel.findById(userID);
     if (!user) {
-      return res.status(401).json({ message: "User not found" })
+      return res.status(401).json({ message: "User not found" });
     }
 
-    const isPasswordValid = await bcrypt.compare(currentPassword, user.hashPassword)
+    const isPasswordValid = await bcrypt.compare(
+      currentPassword,
+      user.passwordHash,
+    );
     if (!isPasswordValid) {
-      return res.status(401).json({ message: "Current password is incorrect" })
+      return res.status(401).json({ message: "Current password is incorrect" });
     }
-    const newPasswordHash = await bcrypt.hash(Password, Number(process.env.BCRYPT_SALT))
+    const newPasswordHash = await bcrypt.hash(
+      newPassword,
+      Number(process.env.BCRYPT_SALT),
+    );
 
-    user.passwordHash = newPasswordHash
-    user.passwordChangedAt = Date.now()
-    await user.save()
+    user.passwordHash = newPasswordHash;
+    user.passwordChangedAt = Date.now();
+    await user.save();
 
-    await sessionModel.updateMany({ userID, revoke: false }, { revoke: true })
+    await sessionModel.updateMany({ userID, revoke: false }, { revoke: true });
 
     res.clearCookie("refreshToken", {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict'
-    })
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+    });
 
-
-    return res.status(200).json({ status: "Success", message: "Password Changed Successfully" })
+    return res
+      .status(200)
+      .json({ status: "Success", message: "Password Changed Successfully" });
   } catch (err) {
-    console.error({ message: `${err}` })
-    return res.status(500).json({ message: "Internal Server Error" })
+    console.error({ message: `${err}` });
+    return res.status(500).json({ message: "Internal Server Error" });
   }
+};
 
-}
+export const forgetPassword = async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      return res.status(401).json({ message: "All credentails are required" });
+    }
+    const user = await userModel.findOne({ email });
+    if (!user) {
+      return res.status(401).json({ message: "Invalid Credentials" });
+    }
+
+    const resetToken = createResetToken();
+    const resetTokenHash = createResetTokenHash(resetToken);
+
+    const passwordResetToken = new resetTokenModel({
+      resetTokenHash,
+      email,
+      createdAt: Date.now(),
+      validTill: new Date(Date.now() + 15 * 60 * 1000),
+    });
+    await passwordResetToken.save();
+
+    //TODO: sending mail code
+
+    return res.status(200).json(
+      {
+        status: "success",
+        message: "Password reset link sent to email"
+      }
+    )
+  } catch (err) {
+    console.log(err);
+    return res.status(500).json({ message: "Internal Server Error" });
+  }
+};
