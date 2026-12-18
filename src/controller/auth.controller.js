@@ -286,7 +286,7 @@ export const forgetPassword = async (req, res) => {
     });
     await passwordResetToken.save();
 
-    //TODO: sending mail code
+    //TODO: sending mail code templete
 
     return res.status(200).json({
       status: "success",
