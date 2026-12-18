@@ -175,7 +175,6 @@ export const refreshToken = async (req, res) => {
     if (!session) {
       const existingSession = await sessionModel.findOne({ refreshTokenHash });
       if (existingSession?.revoke) {
-        // Reuse of a rotated/revoked token indicates potential theft; revoke all active sessions.
         await sessionModel.updateMany(
           { userID: existingSession.userID, revoke: false },
           { revoke: true },

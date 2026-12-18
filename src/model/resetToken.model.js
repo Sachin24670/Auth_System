@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 
 const resetTokenSchema = new mongoose.Schema({
-  tokenHash: {
+  resetTokenHash: {
     type: String,
     required: true,
     trim: true,
