@@ -5,7 +5,6 @@ import {
   generateRefreshToken,
 } from "../utils/generateToken.js";
 import { sessionModel } from "../model/session.model.js";
-import crypto from "crypto";
 import { hashToken } from "../utils/hashToken.js";
 import jwt from "jsonwebtoken";
 import {
@@ -72,7 +71,7 @@ export const register = async (req, res) => {
     });
   } catch (error) {
     console.log(error.message);
-    return res.status(400).json({ message: "Internal Server Error" });
+    return res.status(500).json({ message: "Internal Server Error" });
   }
 };
 
@@ -168,31 +167,47 @@ export const refreshToken = async (req, res) => {
     }
 
     const refreshTokenHash = hashToken(refreshToken);
-    const session = await sessionModel.findOne({ refreshTokenHash });
+    const session = await sessionModel.findOneAndUpdate(
+      { refreshTokenHash, revoke: false },
+      { revoke: true },
+    );
+
     if (!session) {
+      const existingSession = await sessionModel.findOne({ refreshTokenHash });
+      if (existingSession?.revoke) {
+        // Reuse of a rotated/revoked token indicates potential theft; revoke all active sessions.
+        await sessionModel.updateMany(
+          { userID: existingSession.userID, revoke: false },
+          { revoke: true },
+        );
+        res.clearCookie("refreshToken", {
+          httpOnly: true,
+          sameSite: "strict",
+          secure: process.env.NODE_ENV === "production",
+        });
+        return res.status(401).json({
+          message: "Refresh token reuse detected. All sessions revoked",
+        });
+      }
       return res.status(401).json({ message: "Session not found or invalid" });
-    }
-    if (session.revoke) {
-      return res
-        .status(401)
-        .json({ message: "The access Token for the Session has been revoked" });
     }
 
     const accessToken = generateAccessToken({ userID: decoded.userID });
     const newRefreshToken = generateRefreshToken({ userID: decoded.userID });
+    const newRefreshTokenHash = hashToken(newRefreshToken);
+
+    await sessionModel.create({
+      userID: decoded.userID,
+      refreshTokenHash: newRefreshTokenHash,
+      userAgent: req.get("user-agent"),
+      ipAddress: req.ip,
+    });
 
     res.cookie("refreshToken", newRefreshToken, {
       httpOnly: true,
-      secure: true,
+      secure: process.env.NODE_ENV === "production",
       sameSite: "strict",
       maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
-
-    await sessionModel.create({
-      userID: user._id,
-      refreshTokenHash,
-      userAgent: req.get("user-agent"),
-      ipAddress: req.ip,
     });
 
     res
